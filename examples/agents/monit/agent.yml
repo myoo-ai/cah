@@ -1,0 +1,53 @@
+description: Looks into Monit alerts of a server and adds the likely cause and fix as a note to the alert.
+model: default
+instructions: instructions.md
+max_turns: 40
+timeout: 20m
+
+tools: [files, bash]
+
+# the agent's commands connect to this host only, through the hub's proxy
+network:
+  - freeflarum.example.com:22
+
+# a read-only account on the server, and the server's host key
+files:
+  - from: /etc/cah/keys/freeflarum
+    to: home/.ssh/id_ed25519
+  - from: /etc/cah/keys/known_hosts
+    to: home/.ssh/known_hosts
+
+servers:
+  witmail:
+    # a witmail token with the scope "get_ticket add_note"
+    token_env: WITMAIL_AGENT_TOKEN
+    tools: [get_ticket, add_note]
+    # the agent reads and annotates the alert that started the run, and no other conversation
+    pin:
+      get_ticket:
+        id: "{{.id}}"
+      add_note:
+        ticket_id: "{{.id}}"
+
+triggers:
+  - name: monit-alerts
+    every: 2m
+    poll:
+      server: witmail
+      # a witmail token with the scope "search_tickets"
+      token_env: WITMAIL_POLL_TOKEN
+      tool: search_tickets
+      arguments:
+        view: trash
+        q: "from:system@freeflarum.example.com"
+        limit: 20
+      # failures only, because Monit also mails when a service recovers
+      items: '.tickets[] | select(.snippet | startswith("Monit ")) | select(.subject | test("Does not exist|failed|matched|Timeout|error"; "i"))'
+      key: .id
+    input: |
+      Monit sent this alert:
+
+      Subject: {{.subject}}
+      {{.snippet}}
+
+      Find out what happened on the server and how to fix it, then add your findings as a note to the alert.

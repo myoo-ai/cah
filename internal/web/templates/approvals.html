@@ -1,0 +1,30 @@
+{{define "content"}}
+<header class="head">
+  <h1>Approvals</h1>
+</header>
+{{if .Requests}}
+<ul class="approvals">
+  {{range .Requests}}
+  <li class="request">
+    <header>
+      <div>
+        <h2>{{if .Title}}{{.Title}}{{else}}{{.Tool}}{{end}}</h2>
+        <p class="muted"><a href="/runs/{{.Token}}">{{.Name}}</a> calls <code>{{.Tool}}</code></p>
+      </div>
+      <span class="muted" data-tip="Expires {{exact .Expires}}">{{icon "timer"}}<span data-left="{{stamp .Expires}}"></span></span>
+    </header>
+    <pre>{{.Pretty}}</pre>
+    <div class="actions">
+      <button class="button ghost" data-decide="/approvals/{{.ID}}" data-approve="false">{{icon "x"}}<span>Deny</span></button>
+      <button class="button primary" data-decide="/approvals/{{.ID}}" data-approve="true">{{icon "check"}}<span>Approve</span></button>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{else}}
+<div class="empty">
+  {{icon "hand"}}
+  <p>Nothing waits for you. Calls of tools listed under hold in an agent's configuration wait here until you decide.</p>
+</div>
+{{end}}
+{{end}}

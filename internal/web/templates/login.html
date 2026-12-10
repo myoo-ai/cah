@@ -1,0 +1,13 @@
+{{define "content"}}
+<form class="login" method="post" action="/login">
+  <img src="/static/logo.svg" alt="" width="48" height="48">
+  <h1>cah</h1>
+  <label class="field">
+    <span>Token</span>
+    <input type="password" name="token" autocomplete="current-password" required autofocus>
+  </label>
+  {{if .Error}}<p class="error">That token is unknown, or it has a scope and works only for MCP clients.</p>{{end}}
+  <button type="submit" class="button primary wide">Sign in</button>
+  <p class="muted">Make a token with <code>cah token NAME</code> and add its hash to hub.yml.</p>
+</form>
+{{end}}

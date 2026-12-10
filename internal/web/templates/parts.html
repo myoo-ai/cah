@@ -1,0 +1,19 @@
+{{define "status"}}{{$s := status .}}<span class="status {{$s.Class}}">{{icon $s.Icon}}<span>{{$s.Label}}</span></span>{{end}}
+
+{{define "time"}}<time datetime="{{stamp .}}" title="{{exact .}}" data-ago>{{exact .}}</time>{{end}}
+
+{{define "event"}}
+<li class="event {{.Kind}}{{if .Error}} error{{end}}" data-seq="{{.Seq}}">
+  <span class="marker">{{if .Icon}}{{icon .Icon}}{{end}}</span>
+  <div class="body">
+    {{if .Title}}<div class="title">{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>{{end}}
+    {{if .Text}}<div class="text">{{.Text}}</div>{{end}}
+    {{if .Code}}
+      {{if eq .Kind "tool_result"}}
+      <details{{if .Error}} open{{end}}><summary>{{icon "chevron-right"}}<span>{{if .Error}}Error{{else}}Output{{end}}</span></summary><pre>{{.Code}}</pre></details>
+      {{else}}<pre>{{.Code}}</pre>{{end}}
+    {{end}}
+  </div>
+  <time datetime="{{stamp .Time}}" title="{{exact .Time}}">{{clock .Time}}</time>
+</li>
+{{end}}

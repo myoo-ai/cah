@@ -1,0 +1,26 @@
+# cah reads this file and agents/<name>/agent.yml next to it.
+listen: 127.0.0.1:8740
+public_url: https://cah.example.com
+data: /var/lib/cah
+sandbox: auto
+max_runs: 2
+
+# hosts you run yourself, so sending data there isn't external communication
+trusted_hosts:
+  - freeflarum.example.com
+
+models:
+  default:
+    provider: openai
+    base_url: https://openrouter.ai/api/v1
+    model: anthropic/claude-sonnet-5.5
+    key_env: OPENROUTER_API_KEY
+
+servers:
+  witmail:
+    url: https://mail.example.com/api/mcp
+
+# cah token NAME prints a token and its hash
+tokens:
+  - name: kevin
+    hash: 9f2c0c6d5e1a4b3c8d7e6f5a4b3c2d1e0f9a8b7c6d5e4f3a2b1c0d9e8f7a6b5c

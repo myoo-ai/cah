@@ -1,0 +1,46 @@
+{{define "content"}}
+<header class="head">
+  <h1>Runs</h1>
+  <form class="filters" method="get" action="/">
+    <label class="select">
+      <span class="sr">Agent</span>
+      <select name="agent" data-autosubmit>
+        <option value="">All agents</option>
+        {{range .Agents}}<option value="{{.}}"{{if eq . $.Agent}} selected{{end}}>{{.}}</option>{{end}}
+      </select>
+    </label>
+    <label class="select">
+      <span class="sr">Status</span>
+      <select name="status" data-autosubmit>
+        <option value="">Any status</option>
+        {{range $s := list "running" "done" "failed" "refused" "canceled" "queued"}}<option value="{{$s}}"{{if eq $s $.Status}} selected{{end}}>{{(status $s).Label}}</option>{{end}}
+      </select>
+    </label>
+  </form>
+</header>
+{{if .Runs}}
+<ol class="runs">
+  {{range .Runs}}
+  <li>
+    <a href="/runs/{{.ID}}">
+      {{template "status" .Status}}
+      <span class="what">
+        <strong>{{.Agent}}</strong>
+        <span class="input">{{firstLine .Input}}</span>
+      </span>
+      <span class="trigger" data-tip="Trigger">{{.Trigger}}</span>
+      <span class="when">{{template "time" .Created}}</span>
+      <span class="dur">{{duration .}}</span>
+      <span class="tok" data-tip="Tokens in and out">{{tokens .TokensIn}} / {{tokens .TokensOut}}</span>
+    </a>
+  </li>
+  {{end}}
+</ol>
+{{if .Next}}<a class="more" href="/?agent={{.Agent}}&status={{.Status}}&before={{.Next}}">Older runs</a>{{end}}
+{{else}}
+<div class="empty">
+  {{icon "list-checks"}}
+  <p>No runs yet. Agents run when their triggers fire, or from the agents page.</p>
+</div>
+{{end}}
+{{end}}

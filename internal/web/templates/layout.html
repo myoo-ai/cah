@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}} - cah</title>
+<link rel="icon" href="/static/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css?v={{.Version}}">
+<script type="module" src="/static/app.js?v={{.Version}}"></script>
+</head>
+<body>
+{{if ne .Path "/login"}}
+<div class="shell">
+  <nav class="rail" aria-label="Main">
+    <a class="brand" href="/" aria-label="cah home">
+      <img src="/static/logo.svg" alt="" width="28" height="28">
+      <span>cah</span>
+    </a>
+    <a class="nav{{if or (eq .Path "/") (hasPrefix .Path "/runs/")}} active{{end}}" href="/">{{icon "list-checks"}}<span>Runs</span></a>
+    <a class="nav{{if eq .Path "/agents"}} active{{end}}" href="/agents">{{icon "bot"}}<span>Agents</span></a>
+    <a class="nav{{if eq .Path "/approvals"}} active{{end}}" href="/approvals">{{icon "hand"}}<span>Approvals</span><b class="count" data-pending{{if not .Pending}} hidden{{end}}>{{.Pending}}</b></a>
+    <form class="signout" method="post" action="/logout">
+      <button type="submit" class="nav" data-tip="Sign out">{{icon "log-out"}}<span>Sign out</span></button>
+    </form>
+  </nav>
+  <main>{{template "content" .}}</main>
+</div>
+{{else}}
+<main class="bare">{{template "content" .}}</main>
+{{end}}
+</body>
+</html>

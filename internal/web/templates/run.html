@@ -1,0 +1,78 @@
+{{define "content"}}
+{{$r := .Run}}
+<header class="head">
+  <div>
+    <a class="back" href="/?agent={{$r.Agent}}">{{icon "arrow-left"}}<span>{{$r.Agent}}</span></a>
+    <h1>{{template "status" $r.Status}}<span class="runid">{{$r.ID}}</span></h1>
+  </div>
+  {{if .Live}}<button class="button danger" data-post="/runs/{{$r.ID}}/cancel" data-confirm="Stop this run?" data-done="Stopping the run.">{{icon "square"}}<span>Stop</span></button>{{end}}
+</header>
+
+<dl class="facts">
+  <div><dt>Trigger</dt><dd>{{$r.Trigger}}</dd></div>
+  <div><dt>Started</dt><dd>{{if not $r.Started.IsZero}}{{template "time" $r.Started}}{{else}}Waiting{{end}}</dd></div>
+  <div><dt>Took</dt><dd>{{duration $r}}</dd></div>
+  <div><dt>Turns</dt><dd>{{$r.Turns}}</dd></div>
+  <div><dt>Tokens</dt><dd>{{tokens $r.TokensIn}} in, {{tokens $r.TokensOut}} out</dd></div>
+  {{if .Parent}}<div><dt>Started by</dt><dd><a href="/runs/{{.Parent.ID}}">{{.Parent.Agent}}</a></dd></div>{{end}}
+</dl>
+
+{{if $r.Error}}<p class="alert">{{icon "circle-alert"}}<span>{{$r.Error}}</span></p>{{end}}
+
+<section>
+  <h2>Task</h2>
+  <div class="prose">{{$r.Input}}</div>
+</section>
+
+{{if $r.Summary}}
+<section>
+  <h2>Answer</h2>
+  <div class="prose answer">{{$r.Summary}}</div>
+</section>
+{{end}}
+
+{{if .Outputs}}
+<section>
+  <h2>Outputs</h2>
+  <ul class="files">
+    {{range .Outputs}}<li><a href="/runs/{{$r.ID}}/outputs/{{.Path}}" target="_blank" rel="noopener">{{icon "file-text"}}<span>{{.Path}}</span></a><small>{{bytes .Size}}</small></li>{{end}}
+  </ul>
+</section>
+{{end}}
+
+{{if .Children}}
+<section>
+  <h2>Subagents</h2>
+  <ul class="files">
+    {{range .Children}}<li><a href="/runs/{{.ID}}">{{template "status" .Status}}<span>{{.Agent}}</span></a><small>{{duration .}}</small></li>{{end}}
+  </ul>
+</section>
+{{end}}
+
+<section>
+  <h2>Transcript</h2>
+  <ol class="transcript" {{if .Live}}data-live="/runs/{{$r.ID}}/events?after={{.Last}}"{{end}}>
+    {{range .Events}}{{template "event" .}}{{end}}
+  </ol>
+  {{if and (not .Events) (not .Live)}}<p class="muted">Nothing was recorded.</p>{{end}}
+</section>
+
+{{if .Network}}
+<section>
+  <h2>Network</h2>
+  <table class="net">
+    <thead><tr><th>Destination</th><th>Result</th><th>Sent</th><th>Received</th></tr></thead>
+    <tbody>
+    {{range .Network}}
+      <tr class="{{if not .Allowed}}refused{{end}}">
+        <td><code>{{.Host}}:{{.Port}}</code></td>
+        <td>{{if .Allowed}}Allowed{{else}}Refused{{if .Reason}}, {{.Reason}}{{end}}{{end}}</td>
+        <td>{{bytes .BytesUp}}</td>
+        <td>{{bytes .BytesDown}}</td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</section>
+{{end}}
+{{end}}

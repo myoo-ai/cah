@@ -1,0 +1,71 @@
+{{define "content"}}
+<header class="head">
+  <h1>Agents</h1>
+</header>
+{{if not .Agents}}
+<div class="empty">
+  {{icon "bot"}}
+  <p>No agents yet. Add a directory with an agent.yml under agents/ next to hub.yml, then restart cah.</p>
+</div>
+{{end}}
+<div class="agents">
+{{range .Agents}}
+  <article class="agent">
+    <header>
+      <div>
+        <h2>{{.Name}}</h2>
+        {{if .Description}}<p>{{.Description}}</p>{{end}}
+      </div>
+      <button class="button" data-dialog="run-{{.Name}}">{{icon "play"}}<span>Run</span></button>
+    </header>
+
+    <div class="trifecta{{if .Exposure.Lethal}} lethal{{end}}">
+      <span class="part{{if .Exposure.Private}} on{{end}}" data-tip="{{if .Exposure.Private}}Private data: {{join .Exposure.Private}}{{else}}No private data{{end}}">{{icon "key-round"}}<span>Private data</span></span>
+      <span class="part{{if .Exposure.Untrusted}} on{{end}}" data-tip="{{if .Exposure.Untrusted}}Untrusted content: {{join .Exposure.Untrusted}}{{else}}No untrusted content{{end}}">{{icon "inbox"}}<span>Untrusted content</span></span>
+      <span class="part{{if .Exposure.External}} on{{end}}" data-tip="{{if .Exposure.External}}External communication: {{join .Exposure.External}}{{else}}No way to send data out{{end}}">{{icon "radio-tower"}}<span>Sends out</span></span>
+      {{if .Exposure.Lethal}}
+        <span class="verdict" data-tip="An agent with all three can be told by the content it reads to send private data out. Split the work over agents, or set allow_trifecta.">{{icon "shield-alert"}}<span>{{if .AllowTrifecta}}Allowed{{else}}Runs refused{{end}}</span></span>
+      {{end}}
+      {{if .Exposure.Unknown}}<span class="verdict unknown" data-tip="{{join .Exposure.Unknown}}">{{icon "circle-alert"}}<span>Not checked</span></span>{{end}}
+    </div>
+
+    <dl class="facts small">
+      <div><dt>Model</dt><dd>{{.Model}}</dd></div>
+      <div><dt>Tools</dt><dd>{{if .Tools}}{{join .Tools}}{{else}}None{{end}}{{if .Servers}}, {{join .Servers}} over MCP{{end}}</dd></div>
+      {{if .Network}}<div><dt>Network</dt><dd>{{join .Network}}</dd></div>{{end}}
+      {{if .Subagents}}<div><dt>Dispatches</dt><dd>{{join .Subagents}}</dd></div>{{end}}
+    </dl>
+
+    {{if .Triggers}}
+    <ul class="triggers">
+      {{range .Triggers}}
+      <li>
+        <span class="kind">{{icon (triggerIcon .)}}<span>{{.Kind}}</span></span>
+        <span class="state">
+          {{if .State.Error}}<span class="bad" data-tip="{{.State.Error}}">{{icon "circle-alert"}}<span>Failed</span></span>{{end}}
+          {{if not .State.Last.IsZero}}<span class="muted">{{template "time" .State.Last}}</span>{{else}}<span class="muted">Never fired</span>{{end}}
+        </span>
+        {{if not .Webhook}}<button class="icon-button" data-post="/agents/{{$.Name}}/triggers/{{.Name}}" data-tip="Fire now" aria-label="Fire {{.Name}} now">{{icon "refresh-cw"}}</button>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{end}}
+
+    <dialog id="run-{{.Name}}" class="dialog">
+      <form data-run="/agents/{{.Name}}/runs">
+        <h2>Run {{.Name}}</h2>
+        <label class="field">
+          <span>Task</span>
+          <textarea name="input" rows="6" required placeholder="What should the agent do?"></textarea>
+        </label>
+        <p class="error" hidden></p>
+        <div class="actions">
+          <button type="button" class="button ghost" data-close>Cancel</button>
+          <button type="submit" class="button primary">{{icon "play"}}<span>Start</span></button>
+        </div>
+      </form>
+    </dialog>
+  </article>
+{{end}}
+</div>
+{{end}}

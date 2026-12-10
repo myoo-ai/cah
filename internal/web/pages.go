@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/myoo-ai/mcp-framework/approval"
+	"github.com/yuin/goldmark"
+	"github.com/yuin/goldmark/extension"
 
 	"github.com/myoo-ai/cah/internal/config"
 	"github.com/myoo-ai/cah/internal/hub"
@@ -25,7 +27,17 @@ import (
 	"github.com/myoo-ai/cah/internal/store"
 )
 
+// md renders the model's Markdown. goldmark leaves out raw HTML and links with dangerous schemes.
+var md = goldmark.New(goldmark.WithExtensions(extension.GFM))
+
 var funcs = template.FuncMap{
+	"markdown": func(s string) template.HTML {
+		var b strings.Builder
+		if err := md.Convert([]byte(s), &b); err != nil {
+			return template.HTML(template.HTMLEscapeString(s))
+		}
+		return template.HTML(b.String())
+	},
 	"icon": func(name string) template.HTML {
 		return template.HTML(`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">` + icons[name] + `</svg>`)
 	},
@@ -206,16 +218,18 @@ func (s *Server) agentNames() []string {
 
 // eventView is a transcript step as the page shows it.
 type eventView struct {
-	Seq    int
-	Time   time.Time
-	Kind   string
-	Icon   string
-	Title  string
-	Text   string
-	Code   string
-	Error  bool
-	Link   string
-	Detail string
+	Seq   int
+	Time  time.Time
+	Kind  string
+	Icon  string
+	Title string
+	Text  string
+	// Markdown is the model's text, shown rendered.
+	Markdown string
+	Code     string
+	Error    bool
+	Link     string
+	Detail   string
 }
 
 func view(e store.Event) (eventView, bool) {
@@ -225,7 +239,7 @@ func view(e store.Event) (eventView, bool) {
 	str := func(k string) string { s, _ := d[k].(string); return s }
 	switch e.Kind {
 	case "message":
-		v.Icon, v.Text = "bot", str("text")
+		v.Icon, v.Markdown = "bot", str("text")
 	case "tool_call":
 		v.Icon, v.Title = "terminal", str("name")
 		args, _ := json.MarshalIndent(d["arguments"], "", "  ")

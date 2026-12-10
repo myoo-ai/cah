@@ -8,6 +8,7 @@
   <div class="body">
     {{if .Title}}<div class="title">{{if .Link}}<a href="{{.Link}}">{{.Title}}</a>{{else}}{{.Title}}{{end}}</div>{{end}}
     {{if .Text}}<div class="text">{{.Text}}</div>{{end}}
+    {{if .Markdown}}<div class="markdown">{{markdown .Markdown}}</div>{{end}}
     {{if .Code}}
       {{if eq .Kind "tool_result"}}
       <details{{if .Error}} open{{end}}><summary>{{icon "chevron-right"}}<span>{{if .Error}}Error{{else}}Output{{end}}</span></summary><pre>{{.Code}}</pre></details>

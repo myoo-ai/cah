@@ -27,7 +27,7 @@
 {{if $r.Summary}}
 <section>
   <h2>Answer</h2>
-  <div class="prose answer">{{$r.Summary}}</div>
+  <div class="prose answer markdown">{{markdown $r.Summary}}</div>
 </section>
 {{end}}
 

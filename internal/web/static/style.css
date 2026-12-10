@@ -406,6 +406,19 @@ section > h2 { margin-bottom: 12px; }
 .event .title { font-weight: 620; font-family: var(--mono); font-size: 14px; }
 .event.status .title, .event.approval .title, .event.waiting .title, .event.subagent .title, .event.trifecta .title { font-family: inherit; font-size: 15px; }
 .event .text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.prose.markdown { white-space: normal; }
+.markdown { overflow-wrap: anywhere; }
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+.markdown p, .markdown ul, .markdown ol, .markdown pre, .markdown table { margin: 0 0 10px; }
+.markdown ul, .markdown ol { padding-left: 22px; }
+.markdown li + li { margin-top: 4px; }
+.markdown h1, .markdown h2, .markdown h3, .markdown h4 { margin: 16px 0 8px; font-size: 15px; }
+.markdown code { padding: 1px 4px; background: var(--sunk); border-radius: 4px; }
+.markdown pre code { padding: 0; background: none; }
+.markdown table { border-collapse: collapse; }
+.markdown th, .markdown td { padding: 4px 10px; border-bottom: 1px solid var(--line); text-align: left; }
 .event.error .text { color: var(--red); }
 .event time { padding-top: 6px; color: var(--muted); font-size: 13px; white-space: nowrap; }
 .event.tool_result { padding-top: 0; }

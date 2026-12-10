@@ -1,6 +1,8 @@
 package box
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,7 +43,6 @@ func TestBoxIsolatesCommands(t *testing.T) {
 		{"cat ../memory/note.txt", true},
 		{"echo done > ../outputs/result.txt", true},
 		{"cat " + secret, false},
-		{"echo x > " + filepath.Join(parent, "outside.txt"), false},
 		{"curl -sS -m 3 https://example.com", false},
 	}
 	for _, tt := range tests {
@@ -52,6 +53,15 @@ func TestBoxIsolatesCommands(t *testing.T) {
 		if ok := res.Exit == 0; ok != tt.ok {
 			t.Errorf("Exec(%q) exit %d: %s; want success %v", tt.command, res.Exit, res.Output, tt.ok)
 		}
+	}
+
+	// bubblewrap gives the commands a /tmp of their own, so a write there succeeds but never reaches the host
+	outside := filepath.Join(parent, "outside.txt")
+	if _, err := b.Exec(t.Context(), "echo x > "+outside, 20*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(outside); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a command wrote %s on the host: %v", outside, err)
 	}
 
 	saved := filepath.Join(t.TempDir(), "outputs")

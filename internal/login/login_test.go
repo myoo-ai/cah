@@ -52,8 +52,9 @@ func TestClaudeCodeSignInAndChat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.Complete(t.Context(), llm.Request{System: "Be brief.", Messages: []llm.Message{{Role: "user", Text: "hi"}}}); err != nil {
-		t.Fatal(err)
+	// the fake vendor answers with the first event of a stream only
+	if _, err := p.Complete(t.Context(), llm.Request{System: "Be brief.", Messages: []llm.Message{{Role: "user", Text: "hi"}}}); !errors.Is(err, llm.ErrCutOff) {
+		t.Fatalf("Complete = %v; want the fake's short stream refused", err)
 	}
 	f.Lock()
 	defer f.Unlock()
@@ -103,9 +104,9 @@ func TestAntigravityKeepsProjectAndSignsOut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res, err := p.Complete(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Text: "ahoj"}}})
-	if err != nil || res.Text != "ahoj" {
-		t.Fatalf("Complete = %+v, %v; want the fake's unwrapped answer", res, err)
+	// the fake vendor's only chunk has no finish reason
+	if _, err := p.Complete(t.Context(), llm.Request{Messages: []llm.Message{{Role: "user", Text: "ahoj"}}}); !errors.Is(err, llm.ErrCutOff) {
+		t.Fatalf("Complete = %v; want the fake's short stream refused", err)
 	}
 	f.Lock()
 	var envelope struct {

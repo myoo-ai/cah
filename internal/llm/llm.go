@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -189,6 +190,10 @@ func post(ctx context.Context, client *http.Client, url string, header http.Head
 	}
 	return json.Unmarshal(raw, out)
 }
+
+// ErrCutOff is a streamed answer that ended before its last event. The sign-in's chat route passes on whatever the
+// vendor sent before the connection broke, so a cut answer reaches the hub as a short stream that looks fine.
+var ErrCutOff = errors.New("the model's answer was cut off before it ended")
 
 // events splits a server-sent event stream into the data of its events.
 func events(stream []byte) [][]byte {

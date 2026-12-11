@@ -92,6 +92,7 @@ func responsesStream(stream []byte) (*Response, error) {
 	res := &Response{}
 	var text []string
 	var replay []rItem
+	done := false
 	for _, data := range events(stream) {
 		var ev struct {
 			Type     string `json:"type"`
@@ -128,6 +129,7 @@ func responsesStream(stream []byte) (*Response, error) {
 				replay = append(replay, rItem{Type: "reasoning", ID: it.ID, Summary: it.Summary, EncryptedContent: it.EncryptedContent})
 			}
 		case "response.completed", "response.incomplete":
+			done = true
 			if u := ev.Response.Usage; u != nil {
 				res.Usage = Usage{Input: u.Input, Output: u.Output, CacheRead: u.Details.Cached}
 			}
@@ -145,6 +147,9 @@ func responsesStream(stream []byte) (*Response, error) {
 		case "error":
 			return nil, fmt.Errorf("the model API failed while answering: %s: %s", ev.Code, ev.Message)
 		}
+	}
+	if !done {
+		return nil, ErrCutOff
 	}
 	res.Text = strings.Join(text, "\n")
 	if len(replay) > 0 {

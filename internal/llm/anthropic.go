@@ -139,6 +139,7 @@ func (a *anthropic) Complete(ctx context.Context, req Request) (*Response, error
 func messagesStream(stream []byte) (aResponse, error) {
 	var out aResponse
 	var inputs []strings.Builder
+	stopped := false
 	for _, data := range events(stream) {
 		var ev struct {
 			Type         string    `json:"type"`
@@ -180,12 +181,17 @@ func messagesStream(stream []byte) (aResponse, error) {
 			case "input_json_delta":
 				inputs[ev.Index].WriteString(ev.Delta.PartialJSON)
 			}
+		case "message_stop":
+			stopped = true
 		case "message_delta":
 			out.StopReason = ev.Delta.StopReason
 			out.Usage.Output = ev.Usage.Output
 		case "error":
 			return out, fmt.Errorf("the model API failed while answering: %s: %s", ev.Error.Type, ev.Error.Message)
 		}
+	}
+	if !stopped {
+		return out, ErrCutOff
 	}
 	for i := range out.Content {
 		if out.Content[i].Type != "tool_use" {

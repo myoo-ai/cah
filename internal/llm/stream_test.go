@@ -2,6 +2,7 @@ package llm
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -174,5 +175,26 @@ func TestGeminiSchema(t *testing.T) {
 	want := `{"properties":{"limit":{"minimum":1,"nullable":true,"type":"INTEGER"},"meta":{"description":"extra fields (JSON object text)","type":"STRING"},"mode":{"enum":["a","b"],"type":"STRING"},"note":{"description":"why","nullable":true,"type":"STRING"},"tags":{"items":{"type":"STRING"},"type":"ARRAY"}},"required":["mode"],"type":"OBJECT"}`
 	if string(got) != want {
 		t.Errorf("gemini schema =\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestCutOffStreams sends each dialect the first part of an answer whose connection broke before the last event.
+func TestCutOffStreams(t *testing.T) {
+	tests := []struct {
+		provider string
+		stream   string
+	}{
+		{"claude-code", "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":10}}}\n\n" +
+			"event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"c2\",\"name\":\"bash\",\"input\":{}}}\n\n" +
+			"event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"command\\\":\\\"rm\"}}\n\n"},
+		{"codex", "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"function_call\",\"call_id\":\"call_2\",\"name\":\"bash\",\"arguments\":\"{\\\"command\\\":\\\"uptime\\\"}\"}}\n\n"},
+		{"antigravity", "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"functionCall\":{\"name\":\"bash\",\"args\":{\"command\":\"uptime\"}}}]}}]}\n\n"},
+	}
+	for _, tt := range tests {
+		var body map[string]any
+		p, _ := New(Config{Provider: tt.provider, Model: "m", BaseURL: chatRoute(t, tt.stream, &body)})
+		if res, err := p.Complete(t.Context(), conversation); !errors.Is(err, ErrCutOff) {
+			t.Errorf("%s: Complete = %+v, %v; want ErrCutOff, so no tool of a cut answer runs", tt.provider, res, err)
+		}
 	}
 }

@@ -121,6 +121,7 @@ func geminiStream(stream []byte) (*Response, error) {
 	res := &Response{}
 	var text strings.Builder
 	stamp := rand.Text()[:8]
+	finished := false
 	for _, data := range events(stream) {
 		var chunk struct {
 			Candidates []struct {
@@ -153,6 +154,7 @@ func geminiStream(stream []byte) (*Response, error) {
 			continue
 		}
 		cand := chunk.Candidates[0]
+		finished = finished || cand.FinishReason != ""
 		if cand.FinishReason == "MAX_TOKENS" {
 			res.StopReason = "max_tokens"
 		}
@@ -169,6 +171,9 @@ func geminiStream(stream []byte) (*Response, error) {
 				text.WriteString(p.Text)
 			}
 		}
+	}
+	if !finished {
+		return nil, ErrCutOff
 	}
 	res.Text = text.String()
 	return res, nil

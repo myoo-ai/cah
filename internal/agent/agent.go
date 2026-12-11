@@ -77,7 +77,7 @@ func Run(ctx context.Context, s Spec) (Result, error) {
 		if resp.Text != "" {
 			record(Event{"message", map[string]string{"text": resp.Text}})
 		}
-		msgs = append(msgs, llm.Message{Role: "assistant", Text: resp.Text, ToolCalls: resp.ToolCalls})
+		msgs = append(msgs, llm.Message{Role: "assistant", Text: resp.Text, ToolCalls: resp.ToolCalls, Replay: resp.Replay})
 		if len(resp.ToolCalls) == 0 {
 			if resp.StopReason == "max_tokens" || resp.StopReason == "length" {
 				msgs = append(msgs, llm.Message{Role: "user", Text: "Your answer was cut off. Continue, and keep it shorter."})

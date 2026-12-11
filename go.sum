@@ -1,5 +1,5 @@
-github.com/SKevo18/vue-ai-component/go v0.6.5 h1:34Xt8wz7j6e1d2AQ/oSdRw4qERz9MyfdZ54ZgVgDtcU=
-github.com/SKevo18/vue-ai-component/go v0.6.5/go.mod h1:HJ1LYrzAWVTmGAQV+QfuonsexugZZGyfhhsP+Fzm9+w=
+github.com/SKevo18/vue-ai-component/go v0.7.0 h1:o5V/pJLJY5hj1anJQfoQKjqgJSLZoXMj1R79zYcLMhg=
+github.com/SKevo18/vue-ai-component/go v0.7.0/go.mod h1:HJ1LYrzAWVTmGAQV+QfuonsexugZZGyfhhsP+Fzm9+w=
 github.com/dustin/go-humanize v1.1.0 h1:dbKTrvD0klcbBV/h4AWJdMuZogJACoMlvWIWZ5b2xWg=
 github.com/dustin/go-humanize v1.1.0/go.mod h1:hc1CvRkJMsgxqjmjMQF3QNRAZBwY8AXBAzKYoSX9sFI=
 github.com/golang-jwt/jwt/v5 v5.3.1 h1:kYf81DTWFe7t+1VvL7eS+jKFVWaUnK9cB1qbwn63YCY=

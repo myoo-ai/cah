@@ -1,13 +1,15 @@
-// Package llm talks to language model APIs with tool calling. The hub calls them itself, so API keys never enter
-// an agent's box.
+// Package llm talks to language model APIs with tool calling. The hub calls them itself, so API keys and sign-in
+// tokens never enter an agent's box.
 package llm
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -21,6 +23,9 @@ type Message struct {
 	Text        string       `json:"text,omitempty"`
 	ToolCalls   []ToolCall   `json:"tool_calls,omitempty"`
 	ToolResults []ToolResult `json:"tool_results,omitempty"`
+	// Replay is what an assistant turn hands back to the API with the rest of the conversation, the encrypted
+	// reasoning of the Responses API.
+	Replay json.RawMessage `json:"replay,omitempty"`
 }
 
 // ToolCall is the model asking to run a tool.
@@ -28,6 +33,8 @@ type ToolCall struct {
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Arguments json.RawMessage `json:"arguments"`
+	// Signature is Gemini's thought signature of the call, which later requests send back with the call.
+	Signature string `json:"signature,omitempty"`
 }
 
 // ToolResult answers a ToolCall.
@@ -65,6 +72,8 @@ type Response struct {
 	ToolCalls  []ToolCall
 	Usage      Usage
 	StopReason string
+	// Replay goes into the assistant Message of this turn.
+	Replay json.RawMessage
 }
 
 // Provider completes conversations.
@@ -74,13 +83,17 @@ type Provider interface {
 
 // Config selects a provider.
 type Config struct {
-	// Provider is anthropic or openai.
+	// Provider is anthropic (Messages API) or openai (Chat Completions API) with an API key. claude-code (Messages),
+	// codex (Responses) and antigravity (Gemini generateContent) use a subscription sign-in.
 	Provider string
 	Model    string
-	BaseURL  string
-	Key      string
-	// MaxTokens is the default limit of one response.
+	// BaseURL is the API's origin for a key. For a sign-in it is the chat route that serves the sign-in's requests.
+	BaseURL string
+	Key     string
+	// MaxTokens is the default limit of one response. Codex and Antigravity choose their own.
 	MaxTokens int
+	// Client sends the requests. Nil uses a client with a ten minute timeout.
+	Client *http.Client
 }
 
 // New returns the provider of c.
@@ -88,18 +101,20 @@ func New(c Config) (Provider, error) {
 	if c.MaxTokens <= 0 {
 		c.MaxTokens = 8192
 	}
-	client := &http.Client{Timeout: 10 * time.Minute}
+	client := cmp.Or(c.Client, &http.Client{Timeout: 10 * time.Minute})
 	switch c.Provider {
 	case "anthropic":
-		if c.BaseURL == "" {
-			c.BaseURL = "https://api.anthropic.com"
-		}
+		c.BaseURL = cmp.Or(c.BaseURL, "https://api.anthropic.com")
 		return &anthropic{c: c, http: client}, nil
 	case "openai":
-		if c.BaseURL == "" {
-			c.BaseURL = "https://api.openai.com/v1"
-		}
+		c.BaseURL = cmp.Or(c.BaseURL, "https://api.openai.com/v1")
 		return &openAI{c: c, http: client}, nil
+	case "claude-code":
+		return &anthropic{c: c, http: client, signIn: true}, nil
+	case "codex":
+		return &responses{c: c, http: client}, nil
+	case "antigravity":
+		return &gemini{c: c, http: client}, nil
 	}
 	return nil, fmt.Errorf("unknown provider %q", c.Provider)
 }
@@ -118,28 +133,28 @@ func retryable(status int) bool {
 	return status == http.StatusTooManyRequests || status >= 500
 }
 
-// post sends body as JSON and decodes the answer into out. It retries rate limits and server errors with
-// backoff, honouring Retry-After.
-func post(ctx context.Context, client *http.Client, url string, header http.Header, body, out any) error {
+// send posts body as JSON and returns the answer. It retries rate limits and server errors with backoff, honouring
+// Retry-After.
+func send(ctx context.Context, client *http.Client, url string, header http.Header, body any) ([]byte, error) {
 	b, err := json.Marshal(body)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	delay := 2 * time.Second
 	for attempt := 1; ; attempt++ {
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(b))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		req.Header = header.Clone()
+		maps.Copy(req.Header, header)
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := client.Do(req)
 		if err != nil {
 			if ctx.Err() != nil || attempt == 5 {
-				return err
+				return nil, err
 			}
 			if err := sleep(ctx, delay); err != nil {
-				return err
+				return nil, err
 			}
 			delay *= 2
 			continue
@@ -147,23 +162,61 @@ func post(ctx context.Context, client *http.Client, url string, header http.Head
 		raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 		resp.Body.Close()
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if resp.StatusCode == http.StatusOK {
-			return json.Unmarshal(raw, out)
+			return raw, nil
 		}
 		if !retryable(resp.StatusCode) || attempt == 5 {
-			return &StatusError{Status: resp.StatusCode, Body: string(raw)}
+			return nil, &StatusError{Status: resp.StatusCode, Body: string(raw)}
 		}
 		wait := delay
 		if s, err := strconv.Atoi(resp.Header.Get("Retry-After")); err == nil && s > 0 && s < 300 {
 			wait = time.Duration(s) * time.Second
 		}
 		if err := sleep(ctx, wait); err != nil {
-			return err
+			return nil, err
 		}
 		delay *= 2
 	}
+}
+
+// post sends body as JSON and decodes the answer into out, retrying like send.
+func post(ctx context.Context, client *http.Client, url string, header http.Header, body, out any) error {
+	raw, err := send(ctx, client, url, header, body)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+// events splits a server-sent event stream into the data of its events.
+func events(stream []byte) [][]byte {
+	var out [][]byte
+	var data []byte
+	for line := range bytes.Lines(stream) {
+		line = bytes.TrimRight(line, "\r\n")
+		if len(line) == 0 {
+			if data != nil {
+				out = append(out, data)
+				data = nil
+			}
+			continue
+		}
+		d, ok := bytes.CutPrefix(line, []byte("data:"))
+		if !ok {
+			continue
+		}
+		d = bytes.TrimPrefix(d, []byte(" "))
+		if data != nil {
+			data = append(data, '\n')
+		}
+		data = append(data, d...)
+	}
+	if data != nil {
+		out = append(out, data)
+	}
+	return out
 }
 
 func sleep(ctx context.Context, d time.Duration) error {

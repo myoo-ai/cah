@@ -20,6 +20,7 @@ import (
 	"github.com/itchyny/gojq"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/myoo-ai/cah/internal/login"
 	"github.com/myoo-ai/cah/internal/netproxy"
 )
 
@@ -48,14 +49,15 @@ type Hub struct {
 
 // Model is a language model an agent can use.
 type Model struct {
-	// Provider is anthropic for the Messages API, or openai for the Chat Completions API, which OpenRouter and most
-	// gateways speak too.
+	// Provider is anthropic for the Messages API or openai for the Chat Completions API, which OpenRouter and most
+	// gateways speak too, both with an API key. claude-code, codex and antigravity use the subscription the hub
+	// signed in to with cah login.
 	Provider string `yaml:"provider"`
 	Model    string `yaml:"model"`
 	BaseURL  string `yaml:"base_url"`
 	// KeyEnv names the environment variable with the API key. The key stays in the hub, agents never see it.
 	KeyEnv string `yaml:"key_env"`
-	// MaxTokens limits one response.
+	// MaxTokens limits one response. Codex and Antigravity choose their own limit.
 	MaxTokens int `yaml:"max_tokens"`
 }
 
@@ -229,11 +231,20 @@ func (h *Hub) check() error {
 		return fmt.Errorf("sandbox %q is not auto, bwrap, seatbelt or none", h.Sandbox)
 	}
 	for name, m := range h.Models {
-		if m.Provider != "anthropic" && m.Provider != "openai" {
-			return fmt.Errorf("model %s: provider %q is not anthropic or openai", name, m.Provider)
-		}
-		if m.Model == "" || m.KeyEnv == "" {
-			return fmt.Errorf("model %s needs model and key_env", name)
+		switch {
+		case m.Provider == "anthropic" || m.Provider == "openai":
+			if m.Model == "" || m.KeyEnv == "" {
+				return fmt.Errorf("model %s needs model and key_env", name)
+			}
+		case slices.Contains(login.Providers, m.Provider):
+			if m.Model == "" {
+				return fmt.Errorf("model %s needs model", name)
+			}
+			if m.KeyEnv != "" || m.BaseURL != "" {
+				return fmt.Errorf("model %s: %s uses the sign-in of cah login, not key_env or base_url", name, m.Provider)
+			}
+		default:
+			return fmt.Errorf("model %s: provider %q is not anthropic, openai, claude-code, codex or antigravity", name, m.Provider)
 		}
 	}
 	for name, s := range h.Servers {

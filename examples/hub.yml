@@ -15,6 +15,10 @@ models:
     base_url: https://openrouter.ai/api/v1
     model: anthropic/claude-sonnet-5.5
     key_env: OPENROUTER_API_KEY
+  # a Claude plan, after `cah login claude-code`
+  claude:
+    provider: claude-code
+    model: claude-sonnet-5-5
 
 servers:
   witmail:

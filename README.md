@@ -28,7 +28,7 @@ A trigger calls a tool of an MCP server on a schedule and starts a run for each 
 
 When the run ends, cah deletes the box and keeps `outputs/` with the run and `memory/` for the agent's next run. The web pages show each run's transcript and network log while it runs and afterwards.
 
-cah calls the model itself, so API keys are never copied into a box. Agents call MCP servers through cah too, each with a token of its own. A token made with the [myoo MCP framework](https://github.com/myoo-ai/mcp-framework) has a scope that limits the agent to the tools its task needs. cah can narrow it further by fixing arguments, so the monit example can add a note only to the alert that started its run.
+cah calls the model itself, so API keys and sign-ins are never copied into a box. Agents call MCP servers through cah too, each with a token of its own. A token made with the [myoo MCP framework](https://github.com/myoo-ai/mcp-framework) has a scope that limits the agent to the tools its task needs. cah can narrow it further by fixing arguments, so the monit example can add a note only to the alert that started its run.
 
 ## Lethal trifecta
 
@@ -51,7 +51,7 @@ listen: 127.0.0.1:8740
 data: /var/lib/cah
 models:
   default:
-    provider: openai          # the Chat Completions API/OpenRouter, or anthropic...
+    provider: openai          # or anthropic, claude-code, codex, antigravity
     base_url: https://openrouter.ai/api/v1
     model: anthropic/claude-sonnet-5.5
     key_env: OPENROUTER_API_KEY
@@ -62,6 +62,17 @@ tokens:
   - name: foo
     hash: ...
 ```
+
+A model takes an API key, or a subscription the hub signed in to. The providers `anthropic` (Messages API) and `openai` (the Chat Completions API that OpenRouter and most gateways speak too) read the key from the environment variable in `key_env`. The providers `claude-code` (a Claude plan), `codex` (a ChatGPT plan) and `antigravity` (a Google AI plan or the free tier) use the sign-in of `cah login`, and take only `model`.
+
+```yaml
+models:
+  default:
+    provider: claude-code
+    model: claude-sonnet-5-5
+```
+
+`cah login PROVIDER` prints an address to open in a browser on any computer, so it works over ssh. Claude and Google end on a page with a code, which you paste back. ChatGPT shows a code to type on OpenAI's device page instead, and cah waits until you do. cah keeps the tokens in `logins/` of the data directory, readable only by its user, and refreshes them. After the sign-in it lists the models of the plan. Run it as the user `cah serve` runs as. Google's sign-in needs the OAuth client of the Antigravity app in `ANTIGRAVITY_CLIENT_ID` and `ANTIGRAVITY_CLIENT_SECRET`, which cah doesn't ship. The sign-ins send the requests in the shape of the vendors' own apps, with [vue-ai-component](https://github.com/SKevo18/vue-ai-component)'s aiserver.
 
 Each agent is a directory under `agents/` with an `agent.yml`, its instructions and an optional `workspace/` that is copied into every box.
 
@@ -82,7 +93,9 @@ ssh in a box goes through the proxy, so an agent with `host:22` in `network` can
 ```bash
 cah serve           # triggers, the web pages on listen, and the MCP endpoint at /mcp
 cah run AGENT TASK  # one run in the foreground, while no cah serve uses the data directory
-cah check           # validates the configuration and prints each agent's exposure
+cah check           # validates the configuration, prints each agent's exposure and the models' sign-ins
+cah login PROVIDER  # signs in to claude-code, codex or antigravity, without PROVIDER lists the sign-ins
+cah logout PROVIDER # forgets a sign-in
 cah doctor          # runs escape probes in the sandbox
 cah token NAME      # a token for the web pages and /mcp, and the hash for hub.yml
 ```

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -27,6 +28,7 @@ import (
 	"github.com/myoo-ai/cah/internal/box"
 	"github.com/myoo-ai/cah/internal/config"
 	"github.com/myoo-ai/cah/internal/hub"
+	"github.com/myoo-ai/cah/internal/login"
 	"github.com/myoo-ai/cah/internal/sandbox"
 	"github.com/myoo-ai/cah/internal/store"
 	"github.com/myoo-ai/cah/internal/web"
@@ -40,6 +42,8 @@ const usage = `usage: cah <command> [flags]
   run        run an agent once and print what it does
   check      validate the configuration and show what each agent is exposed to
   doctor     check that the sandbox isolates commands
+  login      sign the hub in to a Claude, ChatGPT (Codex) or Google (Antigravity) subscription
+  logout     forget a sign-in
   token      make a token for the web pages and the MCP endpoint
   version    print the version
 
@@ -64,6 +68,10 @@ func main() {
 		err = check(args)
 	case "doctor":
 		err = doctor(args)
+	case "login":
+		err = signIn(args)
+	case "logout":
+		err = signOut(args)
 	case "token":
 		err = token(args)
 	case "version":
@@ -214,6 +222,10 @@ func check(args []string) error {
 		return err
 	}
 	h := hub.New(cfg, nil, sandbox.None, "", slog.New(slog.DiscardHandler))
+	unsigned, err := checkLogins(h)
+	if err != nil {
+		return err
+	}
 	names := make([]string, 0, len(cfg.Agents))
 	for n := range cfg.Agents {
 		names = append(names, n)
@@ -244,7 +256,39 @@ func check(args []string) error {
 	if lethal > 0 {
 		return fmt.Errorf("%d agent(s) combine private data, untrusted content and external communication", lethal)
 	}
+	if unsigned > 0 {
+		return fmt.Errorf("%d model(s) need a sign-in, see cah login", unsigned)
+	}
 	return nil
+}
+
+// checkLogins prints the sign-in of each model that uses a subscription and counts the models agents use without one.
+func checkLogins(h *hub.Hub) (int, error) {
+	used := map[string]bool{}
+	for _, a := range h.Config.Agents {
+		used[a.Model] = true
+	}
+	names := slices.Sorted(maps.Keys(h.Config.Models))
+	unsigned := 0
+	for _, n := range names {
+		m := h.Config.Models[n]
+		if !slices.Contains(login.Providers, m.Provider) {
+			continue
+		}
+		a, err := h.Logins.Account(m.Provider)
+		switch {
+		case err != nil:
+			return 0, err
+		case a == nil:
+			if used[n] {
+				unsigned++
+			}
+			fmt.Printf("model %s: %s, not signed in, run cah login %s\n", n, m.Provider, m.Provider)
+		default:
+			fmt.Printf("model %s: %s, signed in as %s\n", n, m.Provider, cmp.Or(a.Email, a.AccountID))
+		}
+	}
+	return unsigned, nil
 }
 
 func doctor(args []string) error {

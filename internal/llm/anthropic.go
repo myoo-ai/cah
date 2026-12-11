@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 )
@@ -10,6 +11,8 @@ import (
 type anthropic struct {
 	c    Config
 	http *http.Client
+	// signIn sends the requests to the chat route of a Claude Code sign-in, which streams the answer.
+	signIn bool
 }
 
 type aBlock struct {
@@ -60,7 +63,8 @@ type aResponse struct {
 }
 
 // Complete calls the Messages API. The system prompt, the tools and the conversation so far are marked for the
-// prompt cache, so each turn pays full price only for what is new.
+// prompt cache, so each turn pays full price only for what is new. A Claude Code sign-in adds 1 more cache mark of
+// its own, which is the most the API takes.
 func (a *anthropic) Complete(ctx context.Context, req Request) (*Response, error) {
 	ephemeral := &aCache{Type: "ephemeral"}
 	body := aRequest{Model: a.c.Model, MaxTokens: a.c.MaxTokens}
@@ -98,10 +102,20 @@ func (a *anthropic) Complete(ctx context.Context, req Request) (*Response, error
 		last := &body.Messages[n-1].Content[len(body.Messages[n-1].Content)-1]
 		last.CacheControl = ephemeral
 	}
-	header := http.Header{"X-Api-Key": {a.c.Key}, "Anthropic-Version": {"2023-06-01"}}
 	var out aResponse
-	if err := post(ctx, a.http, strings.TrimSuffix(a.c.BaseURL, "/")+"/v1/messages", header, body, &out); err != nil {
-		return nil, err
+	if a.signIn {
+		raw, err := send(ctx, a.http, a.c.BaseURL, nil, body)
+		if err != nil {
+			return nil, err
+		}
+		if out, err = messagesStream(raw); err != nil {
+			return nil, err
+		}
+	} else {
+		header := http.Header{"X-Api-Key": {a.c.Key}, "Anthropic-Version": {"2023-06-01"}}
+		if err := post(ctx, a.http, strings.TrimSuffix(a.c.BaseURL, "/")+"/v1/messages", header, body, &out); err != nil {
+			return nil, err
+		}
 	}
 	res := &Response{StopReason: out.StopReason, Usage: Usage{
 		Input:     out.Usage.Input + out.Usage.CacheRead + out.Usage.CacheCreate,
@@ -119,4 +133,70 @@ func (a *anthropic) Complete(ctx context.Context, req Request) (*Response, error
 	}
 	res.Text = strings.Join(text, "\n")
 	return res, nil
+}
+
+// messagesStream collects a streamed Messages answer into the answer the API gives without streaming.
+func messagesStream(stream []byte) (aResponse, error) {
+	var out aResponse
+	var inputs []strings.Builder
+	for _, data := range events(stream) {
+		var ev struct {
+			Type         string    `json:"type"`
+			Index        int       `json:"index"`
+			Message      aResponse `json:"message"`
+			ContentBlock aBlock    `json:"content_block"`
+			Delta        struct {
+				Type        string `json:"type"`
+				Text        string `json:"text"`
+				PartialJSON string `json:"partial_json"`
+				StopReason  string `json:"stop_reason"`
+			} `json:"delta"`
+			Usage struct {
+				Output int `json:"output_tokens"`
+			} `json:"usage"`
+			Error struct {
+				Type    string `json:"type"`
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(data, &ev) != nil {
+			continue
+		}
+		switch ev.Type {
+		case "message_start":
+			out.Usage = ev.Message.Usage
+		case "content_block_start":
+			if ev.Index == len(out.Content) {
+				out.Content = append(out.Content, ev.ContentBlock)
+				inputs = append(inputs, strings.Builder{})
+			}
+		case "content_block_delta":
+			if ev.Index >= len(out.Content) {
+				continue
+			}
+			switch ev.Delta.Type {
+			case "text_delta":
+				out.Content[ev.Index].Text += ev.Delta.Text
+			case "input_json_delta":
+				inputs[ev.Index].WriteString(ev.Delta.PartialJSON)
+			}
+		case "message_delta":
+			out.StopReason = ev.Delta.StopReason
+			out.Usage.Output = ev.Usage.Output
+		case "error":
+			return out, fmt.Errorf("the model API failed while answering: %s: %s", ev.Error.Type, ev.Error.Message)
+		}
+	}
+	for i := range out.Content {
+		if out.Content[i].Type != "tool_use" {
+			continue
+		}
+		switch in := inputs[i].String(); {
+		case in != "":
+			out.Content[i].Input = json.RawMessage(in)
+		case len(out.Content[i].Input) == 0:
+			out.Content[i].Input = json.RawMessage(`{}`)
+		}
+	}
+	return out, nil
 }

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"github.com/myoo-ai/cah/internal/box"
 	"github.com/myoo-ai/cah/internal/config"
 	"github.com/myoo-ai/cah/internal/llm"
+	"github.com/myoo-ai/cah/internal/login"
 	"github.com/myoo-ai/cah/internal/sandbox"
 	"github.com/myoo-ai/cah/internal/store"
 )
@@ -35,6 +37,8 @@ type Hub struct {
 
 	kind sandbox.Kind
 	self string
+	// Logins are the subscriptions the hub signed in to with cah login.
+	Logins *login.Logins
 	// newModel builds a model client. Tests replace it.
 	newModel func(config.Model) (llm.Provider, error)
 	slots    chan struct{}
@@ -59,12 +63,30 @@ var ErrCanceled = errors.New("canceled")
 // New returns a hub for cfg. kind is the sandbox of the agents' commands, self the path of the cah binary.
 func New(cfg *config.Hub, st *store.Store, kind sandbox.Kind, self string, log *slog.Logger) *Hub {
 	h := &Hub{Config: cfg, Store: st, Log: log, kind: kind, self: self, slots: make(chan struct{}, cfg.MaxRuns),
-		agents: map[string]chan struct{}{}, active: map[string]*active{}, newModel: newModel}
+		agents: map[string]chan struct{}{}, active: map[string]*active{}}
 	h.Approvals = approval.New(approval.Options{TTL: 30 * time.Minute})
+	h.Logins = login.New(LoginDir(cfg), login.Options{Antigravity: login.AntigravityFromEnv(), Log: log})
+	h.newModel = h.model
 	return h
 }
 
-func newModel(m config.Model) (llm.Provider, error) {
+// LoginDir is where the hub keeps its sign-ins.
+func LoginDir(cfg *config.Hub) string { return filepath.Join(cfg.Data, "logins") }
+
+func (h *Hub) model(m config.Model) (llm.Provider, error) {
+	if slices.Contains(login.Providers, m.Provider) {
+		if err := h.Logins.Available(m.Provider); err != nil {
+			return nil, err
+		}
+		a, err := h.Logins.Account(m.Provider)
+		if err != nil {
+			return nil, err
+		}
+		if a == nil {
+			return nil, fmt.Errorf("the hub isn't signed in to %s, run cah login %s", m.Provider, m.Provider)
+		}
+		return llm.New(llm.Config{Provider: m.Provider, Model: m.Model, BaseURL: h.Logins.ChatURL(m.Provider), MaxTokens: m.MaxTokens, Client: h.Logins.Client()})
+	}
 	if os.Getenv(m.KeyEnv) == "" {
 		return nil, fmt.Errorf("the environment variable %s with the API key is empty", m.KeyEnv)
 	}

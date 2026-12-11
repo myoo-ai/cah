@@ -19,7 +19,7 @@ flowchart LR
     box["Box: workspace, outputs, memory"]
     run --> box
   end
-  run -- "agent token" --> mcp["MCP servers, such as witmail"]
+  run -- "agent token" --> mcp["MCP servers"]
   box -- "allowed hosts only" --> proxy["Proxy"] --> host["Servers the agent may reach"]
   run --> model["Model API"]
 ```
@@ -51,16 +51,16 @@ listen: 127.0.0.1:8740
 data: /var/lib/cah
 models:
   default:
-    provider: openai          # the Chat Completions API, also OpenRouter; or anthropic
+    provider: openai          # the Chat Completions API/OpenRouter, or anthropic...
     base_url: https://openrouter.ai/api/v1
     model: anthropic/claude-sonnet-5.5
     key_env: OPENROUTER_API_KEY
 servers:
-  witmail:
+  example:
     url: https://mail.example.com/api/mcp
 tokens:
-  - name: kevin
-    hash: ...                 # cah token kevin
+  - name: foo
+    hash: ...
 ```
 
 Each agent is a directory under `agents/` with an `agent.yml`, its instructions and an optional `workspace/` that is copied into every box.

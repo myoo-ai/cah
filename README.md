@@ -9,8 +9,6 @@
 
 [μ-cah](https://github.com/myoo-ai/cah), the central agent hub, starts AI agents when something happens, for example when a monitoring email arrives. Each agent works in an isolated directory, its box. It connects only to the MCP servers and hosts its configuration lists.
 
-See <https://github.com/myoo-ai> for the whats and whys.
-
 ## How it works
 
 ```mermaid
